@@ -1,0 +1,23 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# kivy-vk-skia
+# The wheels Kivy is taken from, and kivy-vulkan by cibuildwheel.
+wheelhouse/
+# What setup.py makes in the source tree: the extension, skia-python's
+# module and its stubs.
+src/kivy_vk_skia/*.c
+src/**/*.so
+src/skia-stubs/
+# Kivy's settings, when KIVY_HOME is set to this folder for a run.
+.kivy/
+# The lock names the wheelhouse by its place on this machine.
+uv.lock

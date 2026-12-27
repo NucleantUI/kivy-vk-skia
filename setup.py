@@ -1,0 +1,278 @@
+# What a wheel of kivy-vk-skia is built of. What the project is, is in
+# pyproject.toml.
+#
+# - ``skia``: skia-python's module, built by skia-python's own setup.py, as
+#   it is, from the ``skia-python`` folder. It is built against the Skia
+#   kivy-vulkan was built with, which that setup.py is told of in the
+#   variables it reads itself: the surface a canvas draws on is that Skia's.
+# - ``skia-stubs``: the declarations of that module, written by
+#   pybind11-stubgen from the module that was built.
+# - ``kivy_vk_skia.canvas``: the canvases, in Cython, compiled against the
+#   declarations of the Kivy and the kivy-vulkan that are installed where
+#   this runs.
+#
+# kivy-vulkan's Skia is looked up in ``$KIVY_DEPS_ROOT``, else in the
+# ``kivy-dependencies`` of the kivy-vulkan folder pyproject.toml names,
+# which is where its ``tools/build_skia_dependencies.py`` puts it.
+#
+# What differs between platforms is in the ``PLATFORMS`` table and nowhere
+# else. A platform without a row is not built yet.
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import shutil
+import subprocess
+import sys
+import sysconfig
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+from Cython.Build import cythonize
+from setuptools import Extension, setup
+from setuptools.command.build_ext import build_ext
+
+ROOT: Path = Path(__file__).resolve().parent
+
+#: The package, from this file's folder: setuptools takes no absolute path.
+PACKAGE: str = 'src/kivy_vk_skia'
+
+#: skia-python's module, the folder its setup.py is in, and where what is
+#: built of it is kept from one build to the next.
+SKIA_MODULE: str = 'skia'
+SKIA_PYTHON: Path = ROOT / 'skia-python'
+SKIA_PYTHON_BUILT: Path = ROOT / 'build' / 'skia-python'
+
+TOOLS: Path = ROOT / 'tools'
+
+
+@dataclass(frozen=True)
+class Platform:
+    #: What skia-python's own setup.py reads to build against a Skia that
+    #: is built already, as it is given when the environment does not have
+    #: it: ``{deps}`` is the root of kivy-vulkan's dependencies.
+    skia_python_variables: tuple[tuple[str, str], ...]
+    #: What has to be there for that, and Skia's files the module is linked
+    #: with (a pattern): one that is newer builds the module again.
+    skia_python_needed: tuple[str, ...]
+    skia_python_linked: str
+    #: The oldest system a build is for, whatever starts the build: the
+    #: version, the compiler and linker argument that names it (``{}`` is
+    #: the version), and the variable of the environment a wheel's tag is
+    #: made from. None where a platform has no such thing.
+    oldest_system: str | None
+    oldest_system_arg: str | None
+    oldest_system_variable: str | None
+
+
+#: By ``sys.platform``.
+PLATFORMS: dict[str, Platform] = {
+    'darwin': Platform(
+        skia_python_variables=(
+            ('SKIA_XCFRAMEWORK', '{deps}/dist/Skia.xcframework'),
+            ('SKIA_SOURCE', '{deps}/build/skia/src'),
+        ),
+        skia_python_needed=(
+            '{deps}/dist/Skia.xcframework',
+            '{deps}/dist/lib/libskia.a',
+            '{deps}/build/skia/src/include/core/SkCanvas.h',
+        ),
+        skia_python_linked='{deps}/dist/lib/*.a',
+        # Skia's own oldest macOS, which kivy-vulkan and skia-python are
+        # built for as well. The argument is needed beside the variable: a
+        # Python can have an older one in its own compiler flags.
+        oldest_system='11.0',
+        oldest_system_arg='-mmacosx-version-min={}',
+        oldest_system_variable='MACOSX_DEPLOYMENT_TARGET',
+    ),
+}
+
+
+def platform_row() -> Platform:
+    platform = PLATFORMS.get(sys.platform)
+    if platform is None:
+        raise SystemExit(
+            'kivy-vk-skia: no row for {} in PLATFORMS of setup.py'.format(
+                sys.platform))
+    return platform
+
+
+def package_folder(name: str, missing: str) -> Path:
+    spec = importlib.util.find_spec(name)
+    if spec is None or not spec.submodule_search_locations:
+        raise SystemExit(
+            'kivy-vk-skia is built against an installed {}, and none is '
+            'installed here. {}'.format(name, missing))
+    return Path(spec.submodule_search_locations[0])
+
+
+def kivy_includes(kivy: Path) -> list[str]:
+    # The same folders as kivy.get_includes().
+    return [
+        str(kivy / 'graphics'), str(kivy / 'tools' / 'gles_compat'),
+        str(kivy / 'include')]
+
+
+def dependencies_root() -> Path:
+    # Where kivy-vulkan's dependencies were built: the variable, else the
+    # kivy-vulkan folder this project is told of.
+    named = os.environ.get('KIVY_DEPS_ROOT')
+    if named:
+        return Path(named).resolve()
+    with open(ROOT / 'pyproject.toml', 'rb') as file:
+        project = tomllib.load(file)
+    source = project.get('tool', {}).get('uv', {}).get('sources', {}).get(
+        'kivy-vulkan', {})
+    path = source.get('path')
+    if path is None:
+        raise SystemExit(
+            'kivy-vk-skia: set KIVY_DEPS_ROOT to the kivy-dependencies '
+            'folder kivy-vulkan was built with: skia-python is built '
+            'against the Skia in it.')
+    return (ROOT / path / 'kivy-dependencies').resolve()
+
+
+def version(text: str) -> tuple[int, ...]:
+    # '11.0' as (11, 0). () for what is no version.
+    try:
+        return tuple(int(part) for part in text.split('.'))
+    except ValueError:
+        return ()
+
+
+def build_for_oldest_system(
+        platform: Platform, built: list[Extension]) -> None:
+    # Every extension for the platform's oldest system, or for a newer one
+    # when the environment asks for that.
+    oldest = platform.oldest_system
+    argument = platform.oldest_system_arg
+    variable = platform.oldest_system_variable
+    if oldest is None or argument is None or variable is None:
+        return
+    asked = os.environ.get(variable, '')
+    if version(asked) > version(oldest):
+        oldest = asked
+    for extension in built:
+        extension.extra_compile_args.append(argument.format(oldest))
+        extension.extra_link_args.append(argument.format(oldest))
+    # What setuptools tags the wheel with, and skia-python's build too.
+    os.environ[variable] = oldest
+
+
+def newest(files: list[Path]) -> float:
+    return max(
+        (path.stat().st_mtime for path in files if path.is_file()),
+        default=0.)
+
+
+def skia_python_module(platform: Platform) -> Path:
+    # skia-python's module, built by its own setup.py where it is: nothing
+    # of skia-python is changed, and nothing is written into its folder.
+    # What is built is kept, and built again when what it is made of is
+    # newer.
+    if not (SKIA_PYTHON / 'setup.py').is_file():
+        raise SystemExit(
+            'kivy-vk-skia: skia-python is not there. Run: '
+            'git submodule update --init skia-python')
+    deps = str(dependencies_root())
+    environment = dict(os.environ)
+    for name, value in platform.skia_python_variables:
+        environment.setdefault(name, value.format(deps=deps))
+    if not any(
+            name in os.environ for name, _ in platform.skia_python_variables):
+        missing = [
+            path.format(deps=deps) for path in platform.skia_python_needed
+            if not Path(path.format(deps=deps)).exists()]
+        if missing:
+            raise SystemExit(
+                'kivy-vk-skia: not found:\n    {}\nRun in kivy-vulkan: uv '
+                'run tools/build_skia_dependencies.py\n(it fills '
+                'kivy-dependencies), or set KIVY_DEPS_ROOT to where it was '
+                'run.'.format('\n    '.join(missing)))
+
+    built = SKIA_PYTHON_BUILT / '{}-{}'.format(
+        sysconfig.get_platform(), sys.implementation.cache_tag)
+    module = built / 'lib' / (
+        SKIA_MODULE + sysconfig.get_config_var('EXT_SUFFIX'))
+    linked = Path(platform.skia_python_linked.format(deps=deps))
+    made_of = [SKIA_PYTHON / 'setup.py', TOOLS / 'build_skia_python.py']
+    made_of += sorted((SKIA_PYTHON / 'src' / 'skia').iterdir())
+    made_of += sorted(linked.parent.glob(linked.name))
+    command = [
+        sys.executable, str(TOOLS / 'build_skia_python.py'), 'build_ext',
+        '--build-lib', str(built / 'lib'),
+        '--build-temp', str(built / 'temp')]
+    if module.is_file() and module.stat().st_mtime < newest(made_of):
+        command.append('--force')
+    subprocess.run(command, cwd=SKIA_PYTHON, env=environment, check=True)
+    if not module.is_file():
+        raise SystemExit(
+            'kivy-vk-skia: skia-python built no {}'.format(module.name))
+    return module
+
+
+def skia_python_stubs(module: Path) -> Path:
+    # The declarations of the module that was built, kept beside it.
+    stubs = module.parent.parent / 'stubs'
+    written = stubs / (SKIA_MODULE + '-stubs') / '__init__.pyi'
+    tool = TOOLS / 'write_skia_stubs.py'
+    if not written.is_file() or \
+            written.stat().st_mtime < newest([module, tool]):
+        subprocess.run([
+            sys.executable, str(tool), SKIA_MODULE, str(module.parent),
+            str(stubs)], check=True)
+    return written.parent
+
+
+def extensions() -> list[Extension]:
+    platform = platform_row()
+    kivy = package_folder(
+        'kivy', 'Its wheel is taken from ./wheelhouse.')
+    kivy_vulkan = package_folder(
+        'kivy_vulkan', 'It is a requirement of the build.')
+    built = cythonize(
+        [
+            # It has the types of kivy-vulkan's instruction and links
+            # nothing: skia-python is reached as the module it is.
+            Extension(
+                'kivy_vk_skia.canvas',
+                ['{}/canvas.pyx'.format(PACKAGE)],
+                include_dirs=kivy_includes(kivy) + [
+                    str(kivy_vulkan / 'vkgl' / 'include')],
+            ),
+        ],
+        # Kivy's .pxi files, and where kivy-vulkan's declarations are.
+        include_path=kivy_includes(kivy) + [str(kivy_vulkan.parent)],
+        # As Kivy compiles its own files.
+        compiler_directives={
+            'c_string_encoding': 'utf-8',
+            'language_level': 3,
+        })
+    build_for_oldest_system(platform, built)
+    # No file of it is compiled here: BuildWithSkiaPython puts it there.
+    built.append(Extension(SKIA_MODULE, []))
+    return built
+
+
+class BuildWithSkiaPython(build_ext):
+    def build_extension(self, ext: Extension) -> None:
+        if ext.name != SKIA_MODULE:
+            super().build_extension(ext)
+            return
+        module = skia_python_module(platform_row())
+        placed = Path(self.get_ext_fullpath(ext.name))
+        placed.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(module, placed)
+
+        # Its stubs beside it. `uv sync` builds for the source tree without
+        # --inplace: setuptools says so with editable_mode.
+        in_tree = bool(self.inplace or self.editable_mode)
+        beside = ROOT / 'src' if in_tree else Path(self.build_lib)
+        stubs = skia_python_stubs(module)
+        shutil.rmtree(beside / stubs.name, ignore_errors=True)
+        shutil.copytree(stubs, beside / stubs.name)
+
+
+setup(ext_modules=extensions(), cmdclass={'build_ext': BuildWithSkiaPython})

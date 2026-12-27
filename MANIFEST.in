@@ -1,0 +1,8 @@
+# What an sdist needs beside the package: the tools setup.py runs, and of
+# skia-python what its own setup.py builds from.
+include tools/*.py
+include skia-python/setup.py skia-python/README.md skia-python/LICENSE
+recursive-include skia-python/src/skia *
+recursive-include src/kivy_vk_skia *.pyx *.pxd *.pyi py.typed
+exclude src/kivy_vk_skia/*.c
+recursive-include tests *.py

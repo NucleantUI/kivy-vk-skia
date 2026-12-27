@@ -1,0 +1,3 @@
+[submodule "skia-python"]
+	path = skia-python
+	url = https://github.com/NucleantUI/skia-python
