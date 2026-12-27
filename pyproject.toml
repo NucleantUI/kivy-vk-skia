@@ -3,6 +3,9 @@ name = "kivy-vk-skia"
 version = "0.1.0"
 description = "skia-python in Kivy on Vulkan: a canvas instruction that is drawn on with skia-python's own calls"
 readme = "README.md"
+license = "MIT"
+# skia-python's own, for its module in the wheel.
+license-files = ["LICENSE", "skia-python/LICENSE"]
 requires-python = ">=3.13"
 # kivy-vulkan has the surface and hands it over; the `skia` module in this
 # wheel draws on it. That module is skia-python, built here as it is against
@@ -80,14 +83,25 @@ cache-keys = [
     { file = "../kivy-vulkan/src/kivy_vulkan/**/*.pxd" },
 ]
 
+# ---------------------------------------------------------------------------
+# cibuildwheel
+#
+#     KIVY_WHEELS=../global_wheelhouse cibuildwheel
+#
+# The build needs a wheel of kivy-vulkan for each Python it builds for, and
+# no index has one: KIVY_WHEELS names the folder they are in. A Kivy that
+# is in it is taken as well.
+# ---------------------------------------------------------------------------
+[tool.cibuildwheel.environment]
+# The folder in KIVY_WHEELS, if it is set.
+PIP_FIND_LINKS = "$KIVY_WHEELS"
+
 # setup.py builds for macOS 11 and newer, whatever starts the build.
 # delocate, which cibuildwheel runs on the wheel afterwards, takes the oldest
 # macOS from this variable, and cibuildwheel sets an older one by itself.
-#
-# What the build needs is looked for in ./wheelhouse as well: kivy-vulkan's
-# wheel is taken from there, where no index has one.
-[tool.cibuildwheel.macos]
-environment = { MACOSX_DEPLOYMENT_TARGET = "11.0", PIP_FIND_LINKS = "$(pwd)/wheelhouse" }
+[tool.cibuildwheel.macos.environment]
+MACOSX_DEPLOYMENT_TARGET = "11.0"
+PIP_FIND_LINKS = "$KIVY_WHEELS"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

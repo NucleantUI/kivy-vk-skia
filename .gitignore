@@ -10,7 +10,7 @@ wheels/
 .venv
 
 # kivy-vk-skia
-# The wheels Kivy is taken from, and kivy-vulkan by cibuildwheel.
+# The wheels uv takes Kivy from.
 wheelhouse/
 # What setup.py makes in the source tree: the extension, skia-python's
 # module and its stubs.
