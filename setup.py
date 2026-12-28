@@ -14,9 +14,10 @@
 #   declarations of the Kivy and the kivy-vk that are installed where
 #   this runs.
 #
-# kivy-vk's Skia is looked up in ``$KIVY_DEPS_ROOT``, else in the
-# ``kivy-dependencies`` of the kivy-vk folder pyproject.toml names,
-# which is where its ``tools/build_skia_dependencies.py`` puts it.
+# kivy-vk's Skia is looked up in ``$KIVY_DEPS_ROOT``: the
+# ``kivy-dependencies`` folder its ``tools/build_skia_dependencies.py``
+# filled. Where pyproject.toml takes kivy-vk from a folder and the variable
+# is not set, it is that folder's ``kivy-dependencies``.
 #
 # What differs between platforms is in the ``PLATFORMS`` table and nowhere
 # else. A platform without a row is not built yet.
