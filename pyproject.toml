@@ -52,21 +52,22 @@ kivy_vk_skia = ["*.pyi", "*.pxd", "py.typed"]
 [dependency-groups]
 dev = ["pytest>=8"]
 
-# Kivy and kivy-vk come from the index of wheels and from nowhere else: PyPI
-# has a Kivy of the same version, without what kivy-vk registers itself
-# with, and no kivy-vk. The index is the one the zelda-vk repository
-# publishes.
+# Kivy comes from ./wheelhouse and from nowhere else: PyPI has a Kivy of the
+# same version, without what kivy-vk registers itself with.
 [[tool.uv.index]]
-name = "wheels"
-url = "https://kivy-school.github.io/zelda-vk/simple"
+name = "wheelhouse"
+url = "./wheelhouse"
+format = "flat"
 explicit = true
 
+# kivy-vk is built from its source, against the Kivy of ./wheelhouse.
+# Its folder is also where the Skia it was built with is: setup.py.
 [tool.uv.sources]
-kivy = { index = "wheels" }
-kivy-vk = { index = "wheels" }
+kivy = { index = "wheelhouse" }
+kivy-vk = { path = "../kivy-vk" }
 
 # What `uv sync` and `uv run` build again for: the files written by hand,
-# skia-python's, and where the Skia that is built against is.
+# skia-python's, and the Skia and the declarations that are built against.
 [tool.uv]
 cache-keys = [
     { file = "pyproject.toml" },
@@ -77,6 +78,9 @@ cache-keys = [
     { file = "skia-python/setup.py" },
     { file = "skia-python/src/skia/*" },
     { env = "KIVY_DEPS_ROOT" },
+    { file = "wheelhouse/*.whl" },
+    { file = "../kivy-vk/kivy-dependencies/dist/lib/libskia.defines" },
+    { file = "../kivy-vk/src/kivy_vk/**/*.pxd" },
 ]
 
 # ---------------------------------------------------------------------------
@@ -85,7 +89,7 @@ cache-keys = [
 #     KIVY_WHEELS=../global_wheelhouse cibuildwheel
 #
 # The build needs a wheel of kivy-vk for each Python it builds for, and
-# PyPI has none: KIVY_WHEELS names the folder they are in. A Kivy that
+# no index has one: KIVY_WHEELS names the folder they are in. A Kivy that
 # is in it is taken as well.
 # ---------------------------------------------------------------------------
 [tool.cibuildwheel.environment]
