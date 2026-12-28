@@ -4,7 +4,9 @@
 # - ``skia``: skia-python's module, built by skia-python's own setup.py
 #   from the ``skia-python`` folder, which is this project's own copy of
 #   it: of https://github.com/NucleantUI/skia-python at 7051fa5, its
-#   setup.py, its sources, its license and its README. It is built against
+#   setup.py, its sources, its license and its README, with what Android
+#   needs added (a branch of its setup.py, and Android's own font manager
+#   in src/skia/Font.cpp, where Linux has fontconfig). It is built against
 #   the Skia kivy-vk was built with, which that setup.py is told of in the
 #   variables it reads itself: the surface a canvas draws on is that Skia's.
 # - ``skia-stubs``: the declarations of that module, written by
@@ -23,8 +25,9 @@
 # What differs between platforms is in the ``PLATFORMS`` table and nowhere
 # else. A platform without a row is not built yet.
 #
-# iOS is built from another machine, by cibuildwheel (``cibuildwheel
-# --platform ios``): Python then says it is the one that is built for.
+# iOS and Android are built from another machine, by cibuildwheel
+# (``cibuildwheel --platform ios``): Python then says it is the one that is
+# built for.
 
 from __future__ import annotations
 
@@ -62,7 +65,7 @@ class Platform:
     #: What skia-python's own setup.py reads to build against a Skia that
     #: is built already, as it is given when the environment does not have
     #: it: ``{deps}`` is the root of kivy-vk's dependencies, ``{lib}`` the
-    #: folder of Skia's libraries in it.
+    #: folder of Skia's libraries in it, ``{arch}`` what is built for.
     skia_python_variables: tuple[tuple[str, str], ...]
     #: What has to be there for that, and Skia's files the module is linked
     #: with (a pattern): one that is newer builds the module again.
@@ -70,8 +73,13 @@ class Platform:
     skia_python_linked: str
     #: The folder of Skia's libraries, under the dependencies' ``dist``, as
     #: kivy-vk's own setup.py names it. ``{arch}`` is what Python's
-    #: platform ends with (``ios-13.0-arm64-iphonesimulator``).
+    #: platform ends with (``ios-13.0-arm64-iphonesimulator``,
+    #: ``android-24-arm64_v8a``), by ``lib_archs`` where the folder is named
+    #: otherwise.
     lib_dir: str = 'lib'
+    lib_archs: tuple[tuple[str, str], ...] = ()
+    #: What the link of skia-python's module is given on top of its own.
+    skia_python_link_args: tuple[str, ...] = ()
     #: The oldest system a build is for, whatever starts the build: the
     #: version, the compiler and linker argument that names it (``{}`` is
     #: the version), and the variable of the environment a wheel's tag is
@@ -130,6 +138,30 @@ PLATFORMS: dict[str, Platform] = {
         oldest_system_variable='IPHONEOS_DEPLOYMENT_TARGET',
         loads_where_built=False,
     ),
+    'android': Platform(
+        # Skia's sources, and the folder it was built in: its libraries and
+        # the headers the build wrote.
+        skia_python_variables=(
+            ('SKIA_PATH', '{deps}/build/skia/src'),
+            ('SKIA_OUT_PATH', '{deps}/build/skia/src/out/android-{arch}'),
+        ),
+        skia_python_needed=(
+            '{deps}/build/skia/src/out/android-{arch}/libskia.a',
+            '{deps}/build/skia/src/include/core/SkCanvas.h',
+        ),
+        skia_python_linked='{deps}/build/skia/src/out/android-{arch}/*.a',
+        # By ABI, as Android's own tools name the folders.
+        lib_dir='libs/{arch}',
+        lib_archs=(('arm64_v8a', 'arm64-v8a'),),
+        # The C++ library inside the module, as in kivy-vk's extensions:
+        # the wheel then needs none of an app.
+        skia_python_link_args=('-static-libstdc++',),
+        # Python's own oldest Android, as its API level.
+        oldest_system='24',
+        oldest_system_arg=None,
+        oldest_system_variable='ANDROID_API_LEVEL',
+        loads_where_built=False,
+    ),
 }
 
 
@@ -185,8 +217,10 @@ def built_arch() -> str:
 def placed(platform: Platform, path: str, deps: str) -> str:
     # A path of the table, with the dependencies' root and the folder of
     # Skia's libraries for what is built in it.
-    lib = '{}/dist/{}'.format(deps, platform.lib_dir.format(arch=built_arch()))
-    return path.format(deps=deps, lib=lib)
+    arch = built_arch()
+    arch = dict(platform.lib_archs).get(arch, arch)
+    lib = '{}/dist/{}'.format(deps, platform.lib_dir.format(arch=arch))
+    return path.format(deps=deps, lib=lib, arch=arch)
 
 
 def version(text: str) -> tuple[int, ...]:
@@ -246,6 +280,11 @@ def skia_python_module(platform: Platform) -> Path:
                 'kivy-dependencies; --platform for another one than this '
                 'machine\'s), or set KIVY_DEPS_ROOT to where it was '
                 'run.'.format('\n    '.join(missing)))
+
+    if platform.skia_python_link_args:
+        # setuptools links with what LDFLAGS has.
+        environment['LDFLAGS'] = ' '.join(
+            [environment.get('LDFLAGS', ''), *platform.skia_python_link_args])
 
     built = SKIA_PYTHON_BUILT / '{}-{}'.format(
         sysconfig.get_platform(), sys.implementation.cache_tag)

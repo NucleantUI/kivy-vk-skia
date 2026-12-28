@@ -57,7 +57,15 @@ several_shapes = pytest.mark.skipif(
 def window() -> WindowBase:
     from kivy.base import EventLoop
     EventLoop.ensure_window()
-    return EventLoop.window
+    window = EventLoop.window
+    if sys.platform == 'android' and not window._win.get_native_handle():
+        # A place to draw in comes from the app's Activity, and a test app
+        # gives none: one of the tests' own, shown nowhere.
+        window._win.test_event('surface', 440, 956)
+        for _ in range(10):
+            EventLoop.idle()
+            window.mainloop()
+    return window
 
 
 def make_fbo(width: int, height: int) -> Fbo:

@@ -174,6 +174,40 @@ elif _is_ios_build():
         '-framework', 'ImageIO',
         '-framework', 'UIKit',
     ]
+elif sys.platform == 'android':
+    # Android: link the prebuilt static Skia in SKIA_OUT_PATH (headers from
+    # SKIA_PATH), as the Linux branch below does. Vulkan-only Ganesh, same as
+    # macOS/iOS: Android has Vulkan itself. No GL, no fontconfig and no
+    # system expat: the fonts come from Android's own font manager.
+    DEFINE_MACROS = [
+        ('VERSION_INFO', __version__),
+        ('SK_GANESH', '1'),
+        ('SK_VULKAN', ''),
+    ]
+    LIBRARIES = ['dl', 'log', 'android']
+    EXTRA_OBJECTS = [
+        os.path.join(SKIA_OUT_PATH, name)
+        for name in (
+            'libsvg.a', 'libskresources.a', 'libskia.a', 'libskparagraph.a',
+            'libskshaper.a', 'libskunicode_icu.a', 'libskunicode_core.a',
+        )
+        if os.path.isfile(os.path.join(SKIA_OUT_PATH, name))
+    ]
+    if not any(o.endswith('libskia.a') for o in EXTRA_OBJECTS):
+        raise SystemExit(
+            f"libskia.a not found in {SKIA_OUT_PATH} - build Skia for Android "
+            f"first, or set SKIA_PATH / SKIA_OUT_PATH."
+        )
+    EXTRA_COMPILE_ARGS = [
+        '-std=c++17',
+        '-fvisibility=hidden',
+        '-fdata-sections',
+        '-ffunction-sections',
+    ]
+    EXTRA_LINK_ARGS = [
+        '-Wl,--gc-sections',
+        '-s',
+    ]
 elif sys.platform == 'darwin':
     SKIA_SLICE = _skia_macos_slice()
     SKIA_HEADERS = os.path.join(SKIA_SLICE, 'Headers')

@@ -120,5 +120,27 @@ xbuild-tools = []
 PIP_FIND_LINKS = "$KIVY_WHEELS"
 PIP_ONLY_BINARY = "kivy,kivy-vk"
 
+# Android: `cibuildwheel --platform android` with ANDROID_HOME set, once
+# kivy-vk's two scripts of tools/ have built its dependencies with
+# `--platform android`, and after a build for this machine with the same
+# Python, here: its stubs are taken. KIVY_WHEELS names the folder of the
+# wheels of Kivy and of kivy-vk, for Android and for the machine that builds.
+[tool.cibuildwheel.android]
+archs = ["arm64_v8a", "x86_64"]
+
+# Build requirements are installed for the machine that builds: Kivy and
+# kivy-vk as their wheels for that, never as a build from source.
+[tool.cibuildwheel.android.environment]
+PIP_FIND_LINKS = "$KIVY_WHEELS"
+PIP_ONLY_BINARY = "kivy,kivy-vk"
+
+# What Kivy was built with is then taken from its wheel for Android.
+[tool.cibuildwheel.android.xbuild-files]
+kivy = [
+    "kivy/include/config.h",
+    "kivy/include/config.pxi",
+    "kivy/setupconfig.py",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
