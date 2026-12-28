@@ -6,7 +6,10 @@
 #   kivy-vulkan was built with, which that setup.py is told of in the
 #   variables it reads itself: the surface a canvas draws on is that Skia's.
 # - ``skia-stubs``: the declarations of that module, written by
-#   pybind11-stubgen from the module that was built.
+#   pybind11-stubgen from the module that was built. It loads the module
+#   for that. A build for another machine than the one that builds (arm64
+#   on an Intel Mac) has a module that does not load there: it takes the
+#   stubs of the build for this machine, which is built first.
 # - ``kivy_vk_skia.canvas``: the canvases, in Cython, compiled against the
 #   declarations of the Kivy and the kivy-vulkan that are installed where
 #   this runs.
@@ -29,6 +32,7 @@ import sysconfig
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+from platform import machine
 
 from Cython.Build import cythonize
 from setuptools import Extension, setup
@@ -65,6 +69,9 @@ class Platform:
     oldest_system: str | None
     oldest_system_arg: str | None
     oldest_system_variable: str | None
+    #: What ``sysconfig.get_platform()`` ends with when a build is for
+    #: every machine of the platform at once: each of them loads it.
+    every_machine: tuple[str, ...]
 
 
 #: By ``sys.platform``.
@@ -86,6 +93,7 @@ PLATFORMS: dict[str, Platform] = {
         oldest_system='11.0',
         oldest_system_arg='-mmacosx-version-min={}',
         oldest_system_variable='MACOSX_DEPLOYMENT_TARGET',
+        every_machine=('universal2',),
     ),
 }
 
@@ -213,8 +221,40 @@ def skia_python_module(platform: Platform) -> Path:
     return module
 
 
-def skia_python_stubs(module: Path) -> Path:
+def loads_here(platform: Platform) -> bool:
+    # Whether the Python that builds loads what it builds. It does not when
+    # the build is for another machine than the one it runs on, as
+    # cibuildwheel builds for arm64 on an Intel Mac. sysconfig names what
+    # is built for, at the end.
+    built_for = sysconfig.get_platform().rpartition('-')[2]
+    return built_for in (machine(), *platform.every_machine)
+
+
+def stubs_of_this_machine() -> Path:
+    # The stubs say the same for every machine. Where the module does not
+    # load, the ones of the build for this machine are taken, of the same
+    # Python, when they are not older than what the module is made of.
+    tool = TOOLS / 'write_skia_stubs.py'
+    made_of = [SKIA_PYTHON / 'setup.py', tool]
+    made_of += sorted((SKIA_PYTHON / 'src' / 'skia').iterdir())
+    found = [
+        written for written in SKIA_PYTHON_BUILT.glob(
+            '*-{}/stubs/{}-stubs/__init__.pyi'.format(
+                sys.implementation.cache_tag, SKIA_MODULE))
+        if written.stat().st_mtime >= newest(made_of)]
+    if not found:
+        raise SystemExit(
+            'kivy-vk-skia: the stubs of {} are written from a module that '
+            'loads on this machine, and one built for {} does not. Build '
+            'for this machine first, with the same Python: its stubs are '
+            'taken.'.format(SKIA_MODULE, sysconfig.get_platform()))
+    return max(found, key=lambda written: written.stat().st_mtime).parent
+
+
+def skia_python_stubs(platform: Platform, module: Path) -> Path:
     # The declarations of the module that was built, kept beside it.
+    if not loads_here(platform):
+        return stubs_of_this_machine()
     stubs = module.parent.parent / 'stubs'
     written = stubs / (SKIA_MODULE + '-stubs') / '__init__.pyi'
     tool = TOOLS / 'write_skia_stubs.py'
@@ -261,7 +301,8 @@ class BuildWithSkiaPython(build_ext):
         if ext.name != SKIA_MODULE:
             super().build_extension(ext)
             return
-        module = skia_python_module(platform_row())
+        platform = platform_row()
+        module = skia_python_module(platform)
         placed = Path(self.get_ext_fullpath(ext.name))
         placed.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(module, placed)
@@ -270,7 +311,7 @@ class BuildWithSkiaPython(build_ext):
         # --inplace: setuptools says so with editable_mode.
         in_tree = bool(self.inplace or self.editable_mode)
         beside = ROOT / 'src' if in_tree else Path(self.build_lib)
-        stubs = skia_python_stubs(module)
+        stubs = skia_python_stubs(platform, module)
         shutil.rmtree(beside / stubs.name, ignore_errors=True)
         shutil.copytree(stubs, beside / stubs.name)
 
