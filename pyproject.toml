@@ -22,7 +22,9 @@ dependencies = [
 # The extension is compiled against the Cython declarations of Kivy and of
 # kivy-vk; skia-python is built with what its own pyproject.toml asks
 # for, and the stubs of its module are written by pybind11-stubgen, which
-# imports it.
+# imports it. A build for a phone cannot import what it builds, and takes
+# the stubs of a build for the machine it runs on: it needs neither
+# pybind11-stubgen nor numpy.
 [build-system]
 requires = [
     "setuptools>=77",
@@ -30,8 +32,8 @@ requires = [
     "kivy>=2.3.2,<2.4",
     "kivy-vk",
     "pybind11>=2.6",
-    "pybind11-stubgen>=2.5",
-    "numpy",
+    "pybind11-stubgen>=2.5; sys_platform != 'ios' and sys_platform != 'android'",
+    "numpy; sys_platform != 'ios' and sys_platform != 'android'",
 ]
 build-backend = "setuptools.build_meta"
 
@@ -102,6 +104,21 @@ PIP_FIND_LINKS = "$KIVY_WHEELS"
 [tool.cibuildwheel.macos.environment]
 MACOSX_DEPLOYMENT_TARGET = "11.0"
 PIP_FIND_LINKS = "$KIVY_WHEELS"
+
+# iOS: `cibuildwheel --platform ios`, once kivy-vk's two scripts of tools/
+# have built its dependencies with `--platform ios`, and after a build for
+# this machine with the same Python, here: its stubs are taken. KIVY_WHEELS
+# names the folder of the wheels of Kivy and of kivy-vk for iOS.
+[tool.cibuildwheel.ios]
+archs = ["arm64_iphoneos", "arm64_iphonesimulator", "x86_64_iphonesimulator"]
+# No tools besides the compiler are needed.
+xbuild-tools = []
+
+# Build requirements are installed for iOS: Kivy and kivy-vk as their
+# wheels for it, never as a build from source.
+[tool.cibuildwheel.ios.environment]
+PIP_FIND_LINKS = "$KIVY_WHEELS"
+PIP_ONLY_BINARY = "kivy,kivy-vk"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

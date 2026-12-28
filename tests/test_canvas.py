@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -40,6 +41,16 @@ GREEN: Pixel = (0, 255, 0, 255)
 BLUE: Pixel = (0, 0, 255, 255)
 WHITE: Pixel = (255, 255, 255, 255)
 NOTHING: Pixel = (0, 0, 0, 0)
+
+#: For a test that draws one shape after another. Skia draws each from a
+#: later vertex of one buffer, and Metal in the iOS simulator of an Intel
+#: Mac cannot: MoltenVK refuses the draw, and Skia's drawing is not
+#: submitted. A device and the simulator of a Mac with Apple silicon can.
+several_shapes = pytest.mark.skipif(
+    sys.platform == 'ios'
+    and sys.implementation._multiarch == 'x86_64-iphonesimulator',
+    reason='the iOS simulator of an Intel Mac draws no shape from a later '
+           'vertex of a buffer')
 
 
 @pytest.fixture(autouse=True)
@@ -175,6 +186,7 @@ def test_without_a_rectangle_the_canvas_is_there_once_it_is_drawn() -> None:
     assert picture.surface_size == (64, 32)
 
 
+@several_shapes
 def test_a_class_sets_up_its_drawing_at_the_first_draw() -> None:
     fbo = make_fbo(64, 64)
     with fbo:
@@ -197,6 +209,7 @@ def test_a_class_sets_up_its_drawing_at_the_first_draw() -> None:
     assert picture.first == 1
 
 
+@several_shapes
 def test_a_class_with_no_rectangle_sets_up_at_the_first_draw_too() -> None:
     fbo = make_fbo(64, 64)
     with fbo:
@@ -205,6 +218,7 @@ def test_a_class_with_no_rectangle_sets_up_at_the_first_draw_too() -> None:
     assert picture.first == 1
 
 
+@several_shapes
 def test_what_changes_is_drawn_on_the_canvas_that_is_kept() -> None:
     fbo = make_fbo(64, 64)
     with fbo:
@@ -322,6 +336,7 @@ def test_a_gradient_and_an_image_of_skia_python_are_drawn() -> None:
     assert left < 32 and 96 < middle < 160 and right > 224
 
 
+@several_shapes
 def test_shapes_are_what_skia_python_draws_alone() -> None:
     assert differing(shown(shapes, 64, 64), alone(shapes, 64, 64)) == 0
 
@@ -400,6 +415,7 @@ def test_a_paragraph_is_laid_out_and_drawn() -> None:
     assert differing(handed, own) == 0
 
 
+@several_shapes
 def test_an_svg_is_drawn() -> None:
     document = (
         b'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">'
@@ -501,6 +517,7 @@ def test_timeline_canvases_share_one_event_of_the_clock() -> None:
     assert [len(picture.frames) for picture in pictures] == [2] * 5
 
 
+@several_shapes
 def test_a_canvas_that_is_not_a_timeline_is_not_updated_by_itself() -> None:
     from kivy.clock import Clock
 

@@ -20,6 +20,9 @@
 #
 # What differs between platforms is in the ``PLATFORMS`` table and nowhere
 # else. A platform without a row is not built yet.
+#
+# iOS is built from another machine, by cibuildwheel (``cibuildwheel
+# --platform ios``): Python then says it is the one that is built for.
 
 from __future__ import annotations
 
@@ -52,26 +55,35 @@ SKIA_PYTHON_BUILT: Path = ROOT / 'build' / 'skia-python'
 TOOLS: Path = ROOT / 'tools'
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Platform:
     #: What skia-python's own setup.py reads to build against a Skia that
     #: is built already, as it is given when the environment does not have
-    #: it: ``{deps}`` is the root of kivy-vk's dependencies.
+    #: it: ``{deps}`` is the root of kivy-vk's dependencies, ``{lib}`` the
+    #: folder of Skia's libraries in it.
     skia_python_variables: tuple[tuple[str, str], ...]
     #: What has to be there for that, and Skia's files the module is linked
     #: with (a pattern): one that is newer builds the module again.
     skia_python_needed: tuple[str, ...]
     skia_python_linked: str
+    #: The folder of Skia's libraries, under the dependencies' ``dist``, as
+    #: kivy-vk's own setup.py names it. ``{arch}`` is what Python's
+    #: platform ends with (``ios-13.0-arm64-iphonesimulator``).
+    lib_dir: str = 'lib'
     #: The oldest system a build is for, whatever starts the build: the
     #: version, the compiler and linker argument that names it (``{}`` is
     #: the version), and the variable of the environment a wheel's tag is
-    #: made from. None where a platform has no such thing.
+    #: made from. None where a platform has no such thing; no argument
+    #: where the compiler takes the version from the variable.
     oldest_system: str | None
     oldest_system_arg: str | None
     oldest_system_variable: str | None
+    #: Whether the Python that builds can load what it builds. Not where a
+    #: platform is only built for from another machine.
+    loads_where_built: bool = True
     #: What ``sysconfig.get_platform()`` ends with when a build is for
     #: every machine of the platform at once: each of them loads it.
-    every_machine: tuple[str, ...]
+    every_machine: tuple[str, ...] = ()
 
 
 #: By ``sys.platform``.
@@ -83,10 +95,10 @@ PLATFORMS: dict[str, Platform] = {
         ),
         skia_python_needed=(
             '{deps}/dist/Skia.xcframework',
-            '{deps}/dist/lib/libskia.a',
+            '{lib}/libskia.a',
             '{deps}/build/skia/src/include/core/SkCanvas.h',
         ),
-        skia_python_linked='{deps}/dist/lib/*.a',
+        skia_python_linked='{lib}/*.a',
         # Skia's own oldest macOS, which kivy-vk and skia-python are
         # built for as well. The argument is needed beside the variable: a
         # Python can have an older one in its own compiler flags.
@@ -94,6 +106,27 @@ PLATFORMS: dict[str, Platform] = {
         oldest_system_arg='-mmacosx-version-min={}',
         oldest_system_variable='MACOSX_DEPLOYMENT_TARGET',
         every_machine=('universal2',),
+    ),
+    'ios': Platform(
+        # The same two as on macOS: skia-python's setup.py takes the
+        # devices' or the simulator's part of the xcframework by itself.
+        skia_python_variables=(
+            ('SKIA_XCFRAMEWORK', '{deps}/dist/Skia.xcframework'),
+            ('SKIA_SOURCE', '{deps}/build/skia/src'),
+        ),
+        skia_python_needed=(
+            '{deps}/dist/Skia.xcframework',
+            '{lib}/libskia.a',
+            '{deps}/build/skia/src/include/core/SkCanvas.h',
+        ),
+        skia_python_linked='{lib}/*.a',
+        # By SDK: iphoneos or iphonesimulator.
+        lib_dir='lib/{arch}',
+        # kivy-vk's own oldest iOS, and the one of Python's wheels.
+        oldest_system='13.0',
+        oldest_system_arg=None,
+        oldest_system_variable='IPHONEOS_DEPLOYMENT_TARGET',
+        loads_where_built=False,
     ),
 }
 
@@ -142,6 +175,18 @@ def dependencies_root() -> Path:
     return (ROOT / path / 'kivy-dependencies').resolve()
 
 
+def built_arch() -> str:
+    # What Python's platform ends with: what is built for.
+    return sysconfig.get_platform().rsplit('-', 1)[-1]
+
+
+def placed(platform: Platform, path: str, deps: str) -> str:
+    # A path of the table, with the dependencies' root and the folder of
+    # Skia's libraries for what is built in it.
+    lib = '{}/dist/{}'.format(deps, platform.lib_dir.format(arch=built_arch()))
+    return path.format(deps=deps, lib=lib)
+
+
 def version(text: str) -> tuple[int, ...]:
     # '11.0' as (11, 0). () for what is no version.
     try:
@@ -157,15 +202,18 @@ def build_for_oldest_system(
     oldest = platform.oldest_system
     argument = platform.oldest_system_arg
     variable = platform.oldest_system_variable
-    if oldest is None or argument is None or variable is None:
+    if oldest is None or variable is None:
         return
     asked = os.environ.get(variable, '')
     if version(asked) > version(oldest):
         oldest = asked
-    for extension in built:
-        extension.extra_compile_args.append(argument.format(oldest))
-        extension.extra_link_args.append(argument.format(oldest))
-    # What setuptools tags the wheel with, and skia-python's build too.
+    if argument is not None:
+        for extension in built:
+            extension.extra_compile_args.append(argument.format(oldest))
+            extension.extra_link_args.append(argument.format(oldest))
+    # What setuptools tags the wheel with, and skia-python's build too;
+    # what the compiler of a platform that is built for from another
+    # machine reads.
     os.environ[variable] = oldest
 
 
@@ -187,24 +235,26 @@ def skia_python_module(platform: Platform) -> Path:
     deps = str(dependencies_root())
     environment = dict(os.environ)
     for name, value in platform.skia_python_variables:
-        environment.setdefault(name, value.format(deps=deps))
+        environment.setdefault(name, placed(platform, value, deps))
     if not any(
             name in os.environ for name, _ in platform.skia_python_variables):
-        missing = [
-            path.format(deps=deps) for path in platform.skia_python_needed
-            if not Path(path.format(deps=deps)).exists()]
+        needed = [
+            placed(platform, path, deps)
+            for path in platform.skia_python_needed]
+        missing = [path for path in needed if not Path(path).exists()]
         if missing:
             raise SystemExit(
                 'kivy-vk-skia: not found:\n    {}\nRun in kivy-vk: uv '
                 'run tools/build_skia_dependencies.py\n(it fills '
-                'kivy-dependencies), or set KIVY_DEPS_ROOT to where it was '
+                'kivy-dependencies; --platform for another one than this '
+                'machine\'s), or set KIVY_DEPS_ROOT to where it was '
                 'run.'.format('\n    '.join(missing)))
 
     built = SKIA_PYTHON_BUILT / '{}-{}'.format(
         sysconfig.get_platform(), sys.implementation.cache_tag)
     module = built / 'lib' / (
         SKIA_MODULE + sysconfig.get_config_var('EXT_SUFFIX'))
-    linked = Path(platform.skia_python_linked.format(deps=deps))
+    linked = Path(placed(platform, platform.skia_python_linked, deps))
     made_of = [SKIA_PYTHON / 'setup.py', TOOLS / 'build_skia_python.py']
     made_of += sorted((SKIA_PYTHON / 'src' / 'skia').iterdir())
     made_of += sorted(linked.parent.glob(linked.name))
@@ -224,10 +274,11 @@ def skia_python_module(platform: Platform) -> Path:
 def loads_here(platform: Platform) -> bool:
     # Whether the Python that builds loads what it builds. It does not when
     # the build is for another machine than the one it runs on, as
-    # cibuildwheel builds for arm64 on an Intel Mac. sysconfig names what
-    # is built for, at the end.
-    built_for = sysconfig.get_platform().rpartition('-')[2]
-    return built_for in (machine(), *platform.every_machine)
+    # cibuildwheel builds for arm64 on an Intel Mac, or for another
+    # platform. sysconfig names what is built for, at the end.
+    if not platform.loads_where_built:
+        return False
+    return built_arch() in (machine(), *platform.every_machine)
 
 
 def stubs_of_this_machine() -> Path:
@@ -246,8 +297,8 @@ def stubs_of_this_machine() -> Path:
         raise SystemExit(
             'kivy-vk-skia: the stubs of {} are written from a module that '
             'loads on this machine, and one built for {} does not. Build '
-            'for this machine first, with the same Python: its stubs are '
-            'taken.'.format(SKIA_MODULE, sysconfig.get_platform()))
+            'for this machine first, here and with the same Python: its '
+            'stubs are taken.'.format(SKIA_MODULE, sysconfig.get_platform()))
     return max(found, key=lambda written: written.stat().st_mtime).parent
 
 
