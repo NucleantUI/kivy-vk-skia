@@ -13,4 +13,4 @@ os.environ.setdefault('KCFG_GRAPHICS_WINDOW_STATE', 'hidden')
 
 # Before anything else of Kivy: it hands Kivy the window, the text, the
 # images and the clock.
-import kivy_vulkan  # noqa: E402, F401
+import kivy_vk  # noqa: E402, F401

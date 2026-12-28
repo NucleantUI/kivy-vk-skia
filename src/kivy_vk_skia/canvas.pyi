@@ -2,8 +2,8 @@
 The canvases of skia-python
 ===========================
 
-:class:`SkiaPyCanvas` is kivy-vulkan's
-:class:`~kivy_vulkan.graphics.skia_instructions.SkiaSurfaceInstruction` with
+:class:`SkiaPyCanvas` is kivy-vk's
+:class:`~kivy_vk.graphics.skia_instructions.SkiaSurfaceInstruction` with
 its surface taken by skia-python: it keeps a ``skia.Canvas``, and what is
 drawn is drawn on that, with everything skia-python has.
 :class:`SkiaTimelineCanvas` is one that is also called at each frame.
@@ -15,8 +15,8 @@ Main thread only.
 
 import skia
 
-from kivy_vulkan.graphics.skia_instructions import SkiaSurfaceInstruction
-from kivy_vulkan.graphics.vk_instructions import Rect
+from kivy_vk.graphics.skia_instructions import SkiaSurfaceInstruction
+from kivy_vk.graphics.vk_instructions import Rect
 
 __all__ = ('SkiaPyCanvas', 'SkiaTimelineCanvas')
 
@@ -69,7 +69,7 @@ class SkiaPyCanvas(SkiaSurfaceInstruction):
     was drawn goes to the device when Kivy draws the frame.
 
     Everything of
-    :class:`~kivy_vulkan.graphics.skia_instructions.SkiaSurfaceInstruction`
+    :class:`~kivy_vk.graphics.skia_instructions.SkiaSurfaceInstruction`
     holds: ``rect``, ``on_first_draw()``, ``ask_update()``,
     ``surface_size``, ``opacity`` and the post shaders.
 
@@ -95,7 +95,7 @@ class SkiaPyCanvas(SkiaSurfaceInstruction):
         there is none yet."""
 
     def on_surface(self, surface: object) -> None:
-        """Takes the surface out of the capsule kivy-vulkan hands over and
+        """Takes the surface out of the capsule kivy-vk hands over and
         keeps skia-python's objects of it. Not to be overridden without
         calling it."""
 

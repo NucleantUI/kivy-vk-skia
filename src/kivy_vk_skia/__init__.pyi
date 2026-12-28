@@ -2,12 +2,12 @@
 kivy-vk-skia
 ============
 
-skia-python in Kivy on Vulkan. kivy-vulkan has an instruction that is shown
+skia-python in Kivy on Vulkan. kivy-vk has an instruction that is shown
 as a picture drawn on a surface of Skia's, and hands that surface over;
 here skia-python takes it, and the picture is drawn with skia-python's own
 calls::
 
-    import kivy_vulkan  # before anything of Kivy that opens the window
+    import kivy_vk  # before anything of Kivy that opens the window
     import skia
     from kivy.uix.widget import Widget
     from kivy_vk_skia import SkiaPyCanvas
@@ -33,7 +33,7 @@ calls::
             self.picture.rect = (*self.pos, *self.size)
 
 The ``skia`` module is in this package: it is skia-python as it is, built
-against kivy-vulkan's own Skia, which the surface is of. It takes the place
+against kivy-vk's own Skia, which the surface is of. It takes the place
 of the skia-python of PyPI; the two are not installed together.
 """
 

@@ -3,7 +3,7 @@
 #
 # - ``skia``: skia-python's module, built by skia-python's own setup.py, as
 #   it is, from the ``skia-python`` folder. It is built against the Skia
-#   kivy-vulkan was built with, which that setup.py is told of in the
+#   kivy-vk was built with, which that setup.py is told of in the
 #   variables it reads itself: the surface a canvas draws on is that Skia's.
 # - ``skia-stubs``: the declarations of that module, written by
 #   pybind11-stubgen from the module that was built. It loads the module
@@ -11,11 +11,11 @@
 #   on an Intel Mac) has a module that does not load there: it takes the
 #   stubs of the build for this machine, which is built first.
 # - ``kivy_vk_skia.canvas``: the canvases, in Cython, compiled against the
-#   declarations of the Kivy and the kivy-vulkan that are installed where
+#   declarations of the Kivy and the kivy-vk that are installed where
 #   this runs.
 #
-# kivy-vulkan's Skia is looked up in ``$KIVY_DEPS_ROOT``, else in the
-# ``kivy-dependencies`` of the kivy-vulkan folder pyproject.toml names,
+# kivy-vk's Skia is looked up in ``$KIVY_DEPS_ROOT``, else in the
+# ``kivy-dependencies`` of the kivy-vk folder pyproject.toml names,
 # which is where its ``tools/build_skia_dependencies.py`` puts it.
 #
 # What differs between platforms is in the ``PLATFORMS`` table and nowhere
@@ -56,7 +56,7 @@ TOOLS: Path = ROOT / 'tools'
 class Platform:
     #: What skia-python's own setup.py reads to build against a Skia that
     #: is built already, as it is given when the environment does not have
-    #: it: ``{deps}`` is the root of kivy-vulkan's dependencies.
+    #: it: ``{deps}`` is the root of kivy-vk's dependencies.
     skia_python_variables: tuple[tuple[str, str], ...]
     #: What has to be there for that, and Skia's files the module is linked
     #: with (a pattern): one that is newer builds the module again.
@@ -87,7 +87,7 @@ PLATFORMS: dict[str, Platform] = {
             '{deps}/build/skia/src/include/core/SkCanvas.h',
         ),
         skia_python_linked='{deps}/dist/lib/*.a',
-        # Skia's own oldest macOS, which kivy-vulkan and skia-python are
+        # Skia's own oldest macOS, which kivy-vk and skia-python are
         # built for as well. The argument is needed beside the variable: a
         # Python can have an older one in its own compiler flags.
         oldest_system='11.0',
@@ -124,20 +124,20 @@ def kivy_includes(kivy: Path) -> list[str]:
 
 
 def dependencies_root() -> Path:
-    # Where kivy-vulkan's dependencies were built: the variable, else the
-    # kivy-vulkan folder this project is told of.
+    # Where kivy-vk's dependencies were built: the variable, else the
+    # kivy-vk folder this project is told of.
     named = os.environ.get('KIVY_DEPS_ROOT')
     if named:
         return Path(named).resolve()
     with open(ROOT / 'pyproject.toml', 'rb') as file:
         project = tomllib.load(file)
     source = project.get('tool', {}).get('uv', {}).get('sources', {}).get(
-        'kivy-vulkan', {})
+        'kivy-vk', {})
     path = source.get('path')
     if path is None:
         raise SystemExit(
             'kivy-vk-skia: set KIVY_DEPS_ROOT to the kivy-dependencies '
-            'folder kivy-vulkan was built with: skia-python is built '
+            'folder kivy-vk was built with: skia-python is built '
             'against the Skia in it.')
     return (ROOT / path / 'kivy-dependencies').resolve()
 
@@ -195,7 +195,7 @@ def skia_python_module(platform: Platform) -> Path:
             if not Path(path.format(deps=deps)).exists()]
         if missing:
             raise SystemExit(
-                'kivy-vk-skia: not found:\n    {}\nRun in kivy-vulkan: uv '
+                'kivy-vk-skia: not found:\n    {}\nRun in kivy-vk: uv '
                 'run tools/build_skia_dependencies.py\n(it fills '
                 'kivy-dependencies), or set KIVY_DEPS_ROOT to where it was '
                 'run.'.format('\n    '.join(missing)))
@@ -270,21 +270,21 @@ def extensions() -> list[Extension]:
     platform = platform_row()
     kivy = package_folder(
         'kivy', 'Its wheel is taken from ./wheelhouse.')
-    kivy_vulkan = package_folder(
-        'kivy_vulkan', 'It is a requirement of the build.')
+    kivy_vk = package_folder(
+        'kivy_vk', 'It is a requirement of the build.')
     built = cythonize(
         [
-            # It has the types of kivy-vulkan's instruction and links
+            # It has the types of kivy-vk's instruction and links
             # nothing: skia-python is reached as the module it is.
             Extension(
                 'kivy_vk_skia.canvas',
                 ['{}/canvas.pyx'.format(PACKAGE)],
                 include_dirs=kivy_includes(kivy) + [
-                    str(kivy_vulkan / 'vkgl' / 'include')],
+                    str(kivy_vk / 'vkgl' / 'include')],
             ),
         ],
-        # Kivy's .pxi files, and where kivy-vulkan's declarations are.
-        include_path=kivy_includes(kivy) + [str(kivy_vulkan.parent)],
+        # Kivy's .pxi files, and where kivy-vk's declarations are.
+        include_path=kivy_includes(kivy) + [str(kivy_vk.parent)],
         # As Kivy compiles its own files.
         compiler_directives={
             'c_string_encoding': 'utf-8',

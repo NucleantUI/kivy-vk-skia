@@ -6,7 +6,7 @@ from weakref import ref
 from kivy.clock import Clock
 from skia import Canvas, Surface
 
-from kivy_vulkan.graphics.skia_instructions cimport SkiaSurfaceInstruction
+from kivy_vk.graphics.skia_instructions cimport SkiaSurfaceInstruction
 
 __all__ = ('SkiaPyCanvas', 'SkiaTimelineCanvas')
 

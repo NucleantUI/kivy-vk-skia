@@ -1,6 +1,6 @@
 # kivy_vk_skia: what skia-python draws, shown by Kivy.
 #
-# The canvas is on a surface of kivy-vulkan's Skia and what draws on it is
+# The canvas is on a surface of kivy-vk's Skia and what draws on it is
 # the skia-python of this package, built against that Skia: every kind of
 # thing skia-python makes (paints, paths, shaders, images, fonts,
 # paragraphs, an SVG) is drawn here once and looked at.
@@ -21,13 +21,13 @@ import skia
 import kivy
 from kivy.graphics import ClearBuffers, ClearColor, Color, Fbo, Rectangle
 from kivy_vk_skia import SkiaPyCanvas, SkiaTimelineCanvas
-from kivy_vulkan.graphics.skia_instructions import SkiaSurfaceInstruction
+from kivy_vk.graphics.skia_instructions import SkiaSurfaceInstruction
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from kivy.core.window import WindowBase
-    from kivy_vulkan.graphics.vk_instructions import VkImage
+    from kivy_vk.graphics.vk_instructions import VkImage
 
     Pixel = tuple[int, ...]
     Rect = tuple[float, float, float, float]
@@ -137,7 +137,7 @@ class Shapes(SkiaPyCanvas):
         shapes(self.canvas)
 
 
-def test_they_are_the_instruction_of_kivy_vulkan() -> None:
+def test_they_are_the_instruction_of_kivy_vk() -> None:
     assert issubclass(SkiaPyCanvas, SkiaSurfaceInstruction)
     assert issubclass(SkiaTimelineCanvas, SkiaPyCanvas)
 
@@ -329,7 +329,7 @@ def test_shapes_are_what_skia_python_draws_alone() -> None:
 def test_text_is_what_skia_python_draws_alone() -> None:
     from kivy.core.text import Label
 
-    # Kivy's own text, drawn by kivy-vulkan's Skia with fonts of its own in
+    # Kivy's own text, drawn by kivy-vk's Skia with fonts of its own in
     # the same sizes and ways, before and in between.
     for name in ('Roboto-Regular', 'Roboto-Bold', 'Roboto-Italic'):
         for hinting in ('normal', 'light', 'mono', None):

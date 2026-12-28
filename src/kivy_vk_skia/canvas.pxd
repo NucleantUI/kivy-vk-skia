@@ -1,6 +1,6 @@
 # What another extension cimports to inherit the canvases in Cython.
 
-from kivy_vulkan.graphics.skia_instructions cimport SkiaSurfaceInstruction
+from kivy_vk.graphics.skia_instructions cimport SkiaSurfaceInstruction
 
 
 cdef class SkiaPyCanvas(SkiaSurfaceInstruction):
