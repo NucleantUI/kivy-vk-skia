@@ -1,5 +1,5 @@
-# What an sdist needs beside the package: the tools setup.py runs, and of
-# skia-python what its own setup.py builds from.
+# What an sdist needs beside the package: the tools setup.py runs, and the
+# copy of skia-python, which is what its own setup.py builds from.
 include LICENSE
 include tools/*.py
 include skia-python/setup.py skia-python/README.md skia-python/LICENSE

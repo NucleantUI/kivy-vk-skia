@@ -1,9 +1,11 @@
 # What a wheel of kivy-vk-skia is built of. What the project is, is in
 # pyproject.toml.
 #
-# - ``skia``: skia-python's module, built by skia-python's own setup.py, as
-#   it is, from the ``skia-python`` folder. It is built against the Skia
-#   kivy-vk was built with, which that setup.py is told of in the
+# - ``skia``: skia-python's module, built by skia-python's own setup.py
+#   from the ``skia-python`` folder, which is this project's own copy of
+#   it: of https://github.com/NucleantUI/skia-python at 7051fa5, its
+#   setup.py, its sources, its license and its README. It is built against
+#   the Skia kivy-vk was built with, which that setup.py is told of in the
 #   variables it reads itself: the surface a canvas draws on is that Skia's.
 # - ``skia-stubs``: the declarations of that module, written by
 #   pybind11-stubgen from the module that was built. It loads the module
@@ -225,13 +227,8 @@ def newest(files: list[Path]) -> float:
 
 def skia_python_module(platform: Platform) -> Path:
     # skia-python's module, built by its own setup.py where it is: nothing
-    # of skia-python is changed, and nothing is written into its folder.
-    # What is built is kept, and built again when what it is made of is
-    # newer.
-    if not (SKIA_PYTHON / 'setup.py').is_file():
-        raise SystemExit(
-            'kivy-vk-skia: skia-python is not there. Run: '
-            'git submodule update --init skia-python')
+    # is written into its folder. What is built is kept, and built again
+    # when what it is made of is newer.
     deps = str(dependencies_root())
     environment = dict(os.environ)
     for name, value in platform.skia_python_variables:

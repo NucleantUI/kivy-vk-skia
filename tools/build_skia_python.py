@@ -1,11 +1,11 @@
-# Runs skia-python's own setup.py, as it is, from the folder it is in:
+# Runs skia-python's own setup.py from the folder it is in:
 #
 #     python build_skia_python.py build_ext --build-lib ... --build-temp ...
 #
 # The one thing added is that the files of its extension are compiled side
 # by side: setuptools compiles them one after the other, which takes
-# minutes for skia-python. Nothing of skia-python is changed for that; its
-# setup.py asks for the same from numpy.distutils where that still exists.
+# minutes for skia-python. Its setup.py asks for the same from
+# numpy.distutils where that still exists.
 
 from __future__ import annotations
 

@@ -8,10 +8,10 @@ license = "MIT"
 license-files = ["LICENSE", "skia-python/LICENSE"]
 requires-python = ">=3.13"
 # kivy-vk has the surface and hands it over; the `skia` module in this
-# wheel draws on it. That module is skia-python, built here as it is against
-# kivy-vk's own Skia: the surface is that Skia's, and the skia-python of
-# PyPI has another. It takes the place of skia-python: the two are not
-# installed together.
+# wheel draws on it. That module is skia-python, built here from this
+# project's own copy of it against kivy-vk's own Skia: the surface is that
+# Skia's, and the skia-python of PyPI has another. It takes the place of
+# skia-python: the two are not installed together.
 dependencies = [
     "kivy>=2.3.2,<2.4",
     "kivy-vk",
@@ -20,10 +20,10 @@ dependencies = [
 ]
 
 # The extension is compiled against the Cython declarations of Kivy and of
-# kivy-vk; skia-python is built with what its own pyproject.toml asks
-# for, and the stubs of its module are written by pybind11-stubgen, which
-# imports it. A build for a phone cannot import what it builds, and takes
-# the stubs of a build for the machine it runs on: it needs neither
+# kivy-vk; skia-python is built with what its own build asks for
+# (pybind11), and the stubs of its module are written by pybind11-stubgen,
+# which imports it. A build for a phone cannot import what it builds, and
+# takes the stubs of a build for the machine it runs on: it needs neither
 # pybind11-stubgen nor numpy.
 [build-system]
 requires = [
